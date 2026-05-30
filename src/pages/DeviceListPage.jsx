@@ -130,7 +130,7 @@ function ImportDeviceModal({ onClose, onImport }) {
       >
         <input id="file-input" type="file" accept=".json,.csv" style={{ display: 'none' }}
           onChange={(e) => { const f = e.target.files[0]; if (f) { setFile(f); setError('') } }} />
-        <div className="upload-zone-icon">📂</div>
+        <div style={{ color: 'var(--blue)', marginBottom: 8 }}><Icon.Upload width={28} height={28} /></div>
         {file
           ? <p className="upload-zone-text" style={{ color: 'var(--blue)', fontWeight: 600 }}>{file.name}</p>
           : <>
@@ -270,7 +270,7 @@ export default function DeviceListPage({ devices, setDevices, navigate }) {
         {/* Device grid */}
         {filtered.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-icon">📭</div>
+            <div style={{ color: 'var(--gray-300)', marginBottom: 10 }}><Icon.Device width={36} height={36} /></div>
             <p className="empty-title">Nessun dispositivo trovato</p>
             <p className="empty-sub">
               {search ? 'Modifica i criteri di ricerca.' : 'Crea o importa il primo dispositivo.'}

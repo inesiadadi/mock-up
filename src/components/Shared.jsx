@@ -124,11 +124,6 @@ export function Sidebar({ currentSection, navigate }) {
         ))}
       </nav>
 
-      <div className="sidebar-footer">
-        <p className="sidebar-version" style={{ fontSize: 11, color: 'var(--navy-600)' }}>
-          v0.5.0 — Coderius Group
-        </p>
-      </div>
     </aside>
   )
 }

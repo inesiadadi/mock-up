@@ -25,10 +25,10 @@ function ExportModal({ onClose }) {
         <label className="form-label">Formato</label>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {[
-            { val: 'pdf',  icon: '📄', desc: 'Report leggibile — ideale per la documentazione ufficiale' },
-            { val: 'json', icon: '{ }', desc: 'Dati strutturati — per integrazione con sistemi esterni' },
-            { val: 'csv',  icon: '📊', desc: 'Foglio di calcolo — per analisi e archiviazione tabulare' },
-          ].map(({ val, icon, desc }) => (
+            { val: 'pdf',  label: 'PDF',  desc: 'Report leggibile — ideale per la documentazione ufficiale' },
+            { val: 'json', label: 'JSON', desc: 'Dati strutturati — per integrazione con sistemi esterni' },
+            { val: 'csv',  label: 'CSV',  desc: 'Foglio di calcolo — per analisi e archiviazione tabulare' },
+          ].map(({ val, label, desc }) => (
             <label key={val} style={{
               display: 'flex', alignItems: 'center', gap: 12,
               padding: '10px 14px', borderRadius: 'var(--radius)',
@@ -37,7 +37,7 @@ function ExportModal({ onClose }) {
               cursor: 'pointer', transition: 'all .12s',
             }}>
               <input type="radio" name="fmt" value={val} checked={format === val} onChange={() => setFormat(val)} style={{ display: 'none' }} />
-              <span style={{ fontSize: 20, lineHeight: 1 }}>{icon}</span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: format === val ? 'var(--blue)' : 'var(--gray-500)', fontFamily: 'monospace', minWidth: 36 }}>{label}</span>
               <div>
                 <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--navy)', textTransform: 'uppercase' }}>{val}</p>
                 <p style={{ fontSize: 12, color: 'var(--gray-500)' }}>{desc}</p>
@@ -130,8 +130,13 @@ export default function ResultsPage({ device, sessionAssets, navigate }) {
           color: 'white', borderRadius: 'var(--radius-lg)', padding: '20px 24px',
           display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20,
         }}>
-          <span style={{ fontSize: 36 }}>
-            {deviceResult === 'pass' ? '✅' : deviceResult === 'fail' ? '❌' : '⏳'}
+          <span style={{ opacity: .9 }}>
+            {deviceResult === 'pass'
+              ? <Icon.CheckCircle width={40} height={40} />
+              : deviceResult === 'fail'
+              ? <Icon.XCircle width={40} height={40} />
+              : <Icon.Warning width={40} height={40} />
+            }
           </span>
           <div>
             <p style={{ fontSize: 22, fontWeight: 800, letterSpacing: '.02em', marginBottom: 2 }}>
@@ -186,8 +191,8 @@ export default function ResultsPage({ device, sessionAssets, navigate }) {
                   <div>
                     <p style={{ fontWeight: 700, fontSize: 14, color: 'var(--navy)' }}>{asset.name}</p>
                     <p style={{ fontSize: 12, color: 'var(--gray-500)', marginTop: 2 }}>
-                      <span style={{ color: 'var(--green-600)' }}>{assetPass}✓</span>
-                      {assetFail > 0 && <span style={{ color: 'var(--red-500)', marginLeft: 6 }}>{assetFail}✗</span>}
+                      <span style={{ color: 'var(--green-600)' }}>{assetPass} pass</span>
+                      {assetFail > 0 && <span style={{ color: 'var(--red-500)', marginLeft: 6 }}>{assetFail} fail</span>}
                       {assetNa > 0   && <span style={{ color: 'var(--amber-600)', marginLeft: 6 }}>{assetNa} N/A</span>}
                       <span style={{ color: 'var(--gray-400)', marginLeft: 6 }}>/ {asset.requirements.length} requisiti</span>
                     </p>

@@ -23,7 +23,7 @@ function ImportDTModal({ onClose, onImport }) {
       <div className="alert alert-info"><Icon.Info /><span>Il file deve contenere un decision tree valido in formato JSON o CSV con struttura binaria e almeno un nodo PASS e un nodo FAIL.</span></div>
       <div className="upload-zone" onClick={() => document.getElementById('dt-file-inp').click()}>
         <input id="dt-file-inp" type="file" accept=".json,.csv" style={{ display: 'none' }} onChange={e => setFile(e.target.files[0])} />
-        <div className="upload-zone-icon">🌳</div>
+        <div style={{ color: 'var(--blue)', marginBottom: 8 }}><Icon.Tree width={28} height={28} /></div>
         {file
           ? <p className="upload-zone-text" style={{ color: 'var(--blue)', fontWeight: 600 }}>{file.name}</p>
           : <><p className="upload-zone-text">Seleziona file decision tree</p><p className="upload-zone-sub">.json o .csv</p></>
@@ -207,7 +207,7 @@ function DTEditor({ dt, allDTs, onClose, onUpdateDeps }) {
                 </div>
               ) : (
                 <div className="empty-state" style={{ padding: '40px' }}>
-                  <div className="empty-icon">🌳</div>
+                  <div style={{ color: 'var(--gray-300)', marginBottom: 10 }}><Icon.Tree width={36} height={36} /></div>
                   <p className="empty-title">Nessun albero disponibile</p>
                 </div>
               )}
@@ -394,7 +394,7 @@ export default function DecisionTreePage({ navigate }) {
 
         {filtered.length === 0 && (
           <div className="empty-state">
-            <div className="empty-icon">🌳</div>
+            <div style={{ color: 'var(--gray-300)', marginBottom: 10 }}><Icon.Tree width={36} height={36} /></div>
             <p className="empty-title">Nessun decision tree trovato</p>
             <p className="empty-sub">{search ? 'Modifica i criteri di ricerca.' : 'Importa un file per aggiungere nuovi decision tree.'}</p>
           </div>

@@ -160,14 +160,19 @@ function DTExecution({ req, onComplete, onBack }) {
           </div>
           <p className="dt-question-text">{current?.text}</p>
           <div className="dt-answer-row">
-            <button className="dt-btn-yes" onClick={() => handleAnswer('yes')}>✓ &nbsp; Sì</button>
-            <button className="dt-btn-no"  onClick={() => handleAnswer('no')}>✗ &nbsp; No</button>
+            <button className="dt-btn-yes" onClick={() => handleAnswer('yes')}>Sì</button>
+            <button className="dt-btn-no"  onClick={() => handleAnswer('no')}>No</button>
           </div>
         </div>
       ) : (
         <div className={`dt-result-card ${current.result === 'pass' ? 'pass' : current.result === 'fail' ? 'fail' : 'na'}`}>
-          <div className="dt-result-icon">
-            {current.result === 'pass' ? '✅' : current.result === 'fail' ? '❌' : '⚠️'}
+          <div style={{ marginBottom: 12, color: current.result === 'pass' ? 'var(--green-600)' : current.result === 'fail' ? 'var(--red-600)' : 'var(--amber-600)' }}>
+            {current.result === 'pass'
+              ? <Icon.CheckCircle width={48} height={48} />
+              : current.result === 'fail'
+              ? <Icon.XCircle width={48} height={48} />
+              : <Icon.Warning width={48} height={48} />
+            }
           </div>
           <p className="dt-result-label">
             {current.result === 'pass' ? 'PASS' : current.result === 'fail' ? 'FAIL' : 'NOT APPLICABLE'}
@@ -357,7 +362,7 @@ export default function EvaluationPage({ device, navigate }) {
             {!selectedAsset ? (
               <div className="card">
                 <div className="empty-state">
-                  <div className="empty-icon">👈</div>
+                  <div style={{ color: 'var(--gray-300)', marginBottom: 10 }}><Icon.ChevronRight width={36} height={36} /></div>
                   <p className="empty-title">Seleziona un asset</p>
                   <p className="empty-sub">Scegli un asset dalla lista per iniziare la valutazione.</p>
                 </div>
@@ -383,7 +388,7 @@ export default function EvaluationPage({ device, navigate }) {
                       <TypeBadge type={selectedAsset.type} />
                       {selectedAsset.sensitive && (
                         <span style={{ fontSize: 11, background: 'var(--red-50)', color: 'var(--red-600)', fontWeight: 600, padding: '2px 8px', borderRadius: 4 }}>
-                          🔒 Sensibile
+                          Sensibile
                         </span>
                       )}
                     </div>

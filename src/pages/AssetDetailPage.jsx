@@ -59,7 +59,7 @@ export default function AssetDetailPage({ device, assetId, navigate }) {
                       fontSize: 11, fontWeight: 600, color: 'var(--red-600)',
                       background: 'var(--red-50)', padding: '2px 8px', borderRadius: 4,
                     }}>
-                      🔒 Sensibile
+                      <Icon.Lock width={12} height={12} style={{ marginRight: 4 }} />Sensibile
                     </span>
                   )}
                 </div>
@@ -104,7 +104,7 @@ export default function AssetDetailPage({ device, assetId, navigate }) {
         {reqs.length === 0 ? (
           <div className="card">
             <div className="empty-state">
-              <div className="empty-icon">📋</div>
+              <div style={{ color: 'var(--gray-300)', marginBottom: 10 }}><Icon.FileText width={36} height={36} /></div>
               <p className="empty-title">Nessun requisito</p>
               <p className="empty-sub">I requisiti vengono associati automaticamente durante la valutazione.</p>
             </div>

@@ -336,7 +336,7 @@ export default function DeviceDetailPage({ device, updateDevice, navigate, onRes
         {device.assets.length === 0 ? (
           <div className="card">
             <div className="empty-state">
-              <div className="empty-icon">🗂️</div>
+              <div style={{ color: 'var(--gray-300)', marginBottom: 10 }}><Icon.Layers width={36} height={36} /></div>
               <p className="empty-title">Nessun asset</p>
               <p className="empty-sub">Aggiungi almeno un asset per abilitare la valutazione di conformità.</p>
               <button className="btn btn-primary" style={{ marginTop: 16 }} onClick={() => setShowAddAsset(true)}>
@@ -384,13 +384,13 @@ export default function DeviceDetailPage({ device, updateDevice, navigate, onRes
                         <td><TypeBadge type={asset.type} /></td>
                         <td>
                           <span style={{ fontSize: 12, color: asset.sensitive ? 'var(--red-600)' : 'var(--gray-400)', fontWeight: 600 }}>
-                            {asset.sensitive ? '🔒 Sì' : '—'}
+                            {asset.sensitive ? <><Icon.Lock width={12} height={12} style={{ marginRight: 3 }} />Sì</> : '—'}
                           </span>
                         </td>
                         <td>
                           <span style={{ fontSize: 12, color: 'var(--gray-500)' }}>
                             {totReqs > 0
-                              ? <>{passCount > 0 && <span style={{ color: 'var(--green-600)' }}>{passCount}✓ </span>}{failCount > 0 && <span style={{ color: 'var(--red-500)' }}>{failCount}✗ </span>}/ {totReqs}</>
+                              ? <>{passCount > 0 && <span style={{ color: 'var(--green-600)' }}>{passCount} pass </span>}{failCount > 0 && <span style={{ color: 'var(--red-500)' }}>{failCount} fail </span>}/ {totReqs}</>
                               : <span style={{ color: 'var(--gray-400)' }}>Nessuno</span>
                             }
                           </span>
