@@ -65,7 +65,7 @@ export default function App() {
   return (
     <div className="app-shell">
       {showSidebar && (
-        <Sidebar currentSection={currentSection} navigate={handleSidebarNavigate} />
+        <Sidebar currentSection={currentSection} navigate={handleSidebarNavigate} device={device} />
       )}
 
       <div className={showSidebar ? 'main-content' : ''} style={{ flex: 1 }}>

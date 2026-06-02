@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { StatusBadge, TypeBadge, Modal, ConfirmModal, Topbar } from '../components/Shared'
+import { StatusBadge, TypeBadge, Modal, ConfirmModal, Topbar, useToast, ToastContainer } from '../components/Shared'
 import { Icon } from '../components/Icons'
 
 /* ─── Add / Edit Asset Modal ───────────────────────────────────── */
@@ -133,7 +133,7 @@ function EditDeviceModal({ device, onSave, onClose }) {
 }
 
 /* ─── Export Modal ─────────────────────────────────────────────── */
-function ExportModal({ onClose }) {
+function ExportModal({ onClose, onExport }) {
   const [format, setFormat] = useState('json')
   return (
     <Modal
@@ -142,7 +142,7 @@ function ExportModal({ onClose }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Annulla</button>
-          <button className="btn btn-primary" onClick={() => { alert(`Esportazione ${format.toUpperCase()} (simulazione).`); onClose() }}>
+          <button className="btn btn-primary" onClick={() => { onClose(); onExport?.(format) }}>
             <Icon.Download /> Esporta {format.toUpperCase()}
           </button>
         </>
@@ -166,18 +166,18 @@ function ExportModal({ onClose }) {
   )
 }
 
-/* ─── Reset confirm ────────────────────────────────────────────── */
+/* ─── Delete confirm ───────────────────────────────────────────── */
 function ResetModal({ device, onConfirm, onCancel }) {
   const [withBackup, setWithBackup] = useState(false)
   return (
     <Modal
-      title="Cambia dispositivo"
+      title="Elimina dispositivo"
       onClose={onCancel}
       footer={
         <>
           <button className="btn btn-secondary" onClick={onCancel}>Annulla</button>
           <button className="btn btn-danger" onClick={() => onConfirm(withBackup)}>
-            Conferma e rimuovi
+            <Icon.Trash /> Elimina definitivamente
           </button>
         </>
       }
@@ -185,8 +185,8 @@ function ResetModal({ device, onConfirm, onCancel }) {
       <div className="alert alert-warning" style={{ marginBottom: 16 }}>
         <Icon.Warning />
         <span>
-          Stai per rimuovere <strong>{device.name}</strong> dalla sessione corrente.
-          Tutti i dati non salvati andranno persi.
+          Stai per eliminare definitivamente <strong>{device.name}</strong> e tutti i suoi asset.
+          Questa operazione non è reversibile.
         </span>
       </div>
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
@@ -205,6 +205,7 @@ export default function DeviceDetailPage({ device, updateDevice, navigate, onRes
   const [deleteAsset,  setDeleteAsset]  = useState(null)
   const [showExport,   setShowExport]   = useState(false)
   const [showReset,    setShowReset]    = useState(false)
+  const { showToast, toasts, dismiss } = useToast()
 
   const handleEditDevice = (form) => {
     updateDevice(d => ({ ...d, ...form }))
@@ -238,7 +239,7 @@ export default function DeviceDetailPage({ device, updateDevice, navigate, onRes
   }
 
   const handleReset = (withBackup) => {
-    if (withBackup) alert(`Backup di "${device.name}" esportato (simulazione).`)
+    if (withBackup) showToast(`Backup di "${device.name}" esportato.`, 'info')
     onReset()
   }
 
@@ -259,7 +260,7 @@ export default function DeviceDetailPage({ device, updateDevice, navigate, onRes
         actions={
           <>
             <button className="btn btn-ghost btn-sm" onClick={() => setShowReset(true)}>
-              <Icon.RotateCcw /> Cambia dispositivo
+              <Icon.Trash /> Elimina dispositivo
             </button>
             <button className="btn btn-secondary btn-sm" onClick={() => setShowExport(true)}>
               <Icon.Download /> Esporta
@@ -277,6 +278,57 @@ export default function DeviceDetailPage({ device, updateDevice, navigate, onRes
       />
 
       <div className="page">
+        {/* ── Status banner ── */}
+        {(() => {
+          const passCount = allReqs.filter(r => r.status === 'pass').length
+          const failCount = allReqs.filter(r => r.status === 'fail').length
+          const doneCount = allReqs.filter(r => r.status !== 'not_evaluated').length
+          const bgColor   = aggregateStatus === 'pass' ? 'var(--green-600)'
+            : aggregateStatus === 'fail'        ? 'var(--red-600)'
+            : aggregateStatus === 'in_progress' ? 'var(--blue)'
+            : 'var(--navy-800)'
+          const icon = aggregateStatus === 'pass'
+            ? <Icon.CheckCircle width={36} height={36} />
+            : aggregateStatus === 'fail'
+            ? <Icon.XCircle width={36} height={36} />
+            : aggregateStatus === 'in_progress'
+            ? <Icon.Play width={36} height={36} />
+            : <Icon.Shield width={36} height={36} />
+          const label = aggregateStatus === 'pass' ? 'CONFORME'
+            : aggregateStatus === 'fail'        ? 'NON CONFORME'
+            : aggregateStatus === 'in_progress' ? 'VALUTAZIONE IN CORSO'
+            : 'NON ANCORA VALUTATO'
+          const sub = allReqs.length > 0
+            ? `${doneCount} di ${allReqs.length} requisiti verificati · ${failCount > 0 ? failCount + ' FAIL' : passCount + ' PASS'}`
+            : 'Nessuna valutazione avviata — aggiungi asset e avvia la sessione'
+          return (
+            <div style={{
+              background: bgColor, color: 'white',
+              borderRadius: 'var(--radius-lg)', padding: '18px 24px',
+              display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20,
+            }}>
+              <span style={{ opacity: .9 }}>{icon}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <p style={{ fontSize: 19, fontWeight: 800, letterSpacing: '.02em', marginBottom: 2 }}>{label}</p>
+                <p style={{ fontSize: 12, opacity: .8 }}>{sub}</p>
+              </div>
+              {allReqs.length > 0 && (
+                <div style={{
+                  display: 'flex', flexDirection: 'column', alignItems: 'flex-end',
+                  flexShrink: 0, gap: 6,
+                }}>
+                  <span style={{ fontSize: 22, fontWeight: 800, lineHeight: 1 }}>
+                    {Math.round(doneCount / allReqs.length * 100)}%
+                  </span>
+                  <div style={{ width: 80, height: 5, background: 'rgba(255,255,255,.25)', borderRadius: 3, overflow: 'hidden' }}>
+                    <div style={{ height: '100%', width: `${Math.round(doneCount / allReqs.length * 100)}%`, background: 'rgba(255,255,255,.8)', borderRadius: 3 }} />
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })()}
+
         {/* Device info card */}
         <div className="card" style={{ marginBottom: 20 }}>
           <div className="card-header">
@@ -440,8 +492,9 @@ export default function DeviceDetailPage({ device, updateDevice, navigate, onRes
           danger
         />
       )}
-      {showExport   && <ExportModal onClose={() => setShowExport(false)} />}
+      {showExport   && <ExportModal onClose={() => setShowExport(false)} onExport={(fmt) => showToast(`Esportazione ${fmt.toUpperCase()} avviata.`, 'info')} />}
       {showReset    && <ResetModal device={device} onConfirm={handleReset} onCancel={() => setShowReset(false)} />}
+      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </>
   )
 }

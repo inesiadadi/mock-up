@@ -1,8 +1,8 @@
 import { useState, useMemo } from 'react'
-import { StatusBadge, TypeBadge, Modal, Topbar } from '../components/Shared'
+import { StatusBadge, TypeBadge, Modal, Topbar, useToast, ToastContainer } from '../components/Shared'
 import { Icon } from '../components/Icons'
 import TreeGraph from '../components/TreeGraph'
-import { buildDecisionTree, REQUIREMENT_NAMES } from '../data'
+import { buildDecisionTree, REQUIREMENT_NAMES, mockDecisionTrees } from '../data'
 
 /* ─── Derive default requirements for assets that have none ──── */
 const DEFAULT_REQS = ['ACM-01', 'AUM-01']
@@ -27,22 +27,24 @@ function ExitModal({ onSaveExit, onDiscardExit, onCancel }) {
       onClose={onCancel}
       footer={
         <>
-          <button className="btn btn-secondary" onClick={onCancel}>Continua valutazione</button>
-          <button className="btn btn-ghost"     onClick={onDiscardExit}>Esci senza salvare</button>
-          <button className="btn btn-primary"   onClick={onSaveExit}><Icon.Save /> Salva ed esci</button>
+          <button className="btn btn-secondary" onClick={onDiscardExit}>Esci senza salvare</button>
+          <button className="btn btn-primary" onClick={onSaveExit}><Icon.Save /> Salva ed esci</button>
         </>
       }
     >
       <p style={{ fontSize: 13, color: 'var(--gray-500)', lineHeight: 1.6 }}>
-        Hai una sessione di valutazione in corso. Vuoi salvare lo stato attuale prima di uscire?
-        Il file di sessione ti permetterà di riprendere da dove hai lasciato.
+        Vuoi salvare la sessione prima di uscire? Potrai riprenderla da dove l'hai lasciata.
       </p>
+      <div className="alert alert-info" style={{ marginTop: 12, marginBottom: 0 }}>
+        <Icon.Info />
+        <span>Per continuare la valutazione chiudi questa finestra con la <strong>×</strong>.</span>
+      </div>
     </Modal>
   )
 }
 
 /* ─── Requirement detail / DT launch ────────────────────────── */
-function RequirementDetail({ req, onStart, onBack }) {
+function RequirementDetail({ req, deps = [], onStart, onBack }) {
   const tree = useMemo(() => buildDecisionTree(req.id), [req.id])
   return (
     <div>
@@ -52,6 +54,16 @@ function RequirementDetail({ req, onStart, onBack }) {
         </button>
         <span className="req-code">{req.id}</span>
         <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--navy)' }}>{req.name}</span>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+          {req.status !== 'not_evaluated' && (
+            <span style={{ fontSize: 12, color: 'var(--amber-600)', fontWeight: 500 }}>
+              Sovrascriverà {req.status.toUpperCase()}
+            </span>
+          )}
+          <button className="btn btn-primary btn-sm" onClick={onStart}>
+            <Icon.Play /> Avvia decision tree
+          </button>
+        </div>
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
@@ -74,27 +86,45 @@ function RequirementDetail({ req, onStart, onBack }) {
         </div>
       </div>
 
-      {tree && (
-        <div className="tree-graph-wrap" style={{ marginBottom: 16 }}>
-          <div className="tree-graph-header">
-            <span className="tree-graph-title">Anteprima decision tree — {req.id}</span>
+      {deps.length > 0 && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="card-header">
+            <span className="card-title">Dipendenze</span>
+            <span style={{ fontSize: 12, color: 'var(--gray-400)' }}>
+              {deps.filter(d => d.status === 'pass').length}/{deps.length} soddisfatte
+            </span>
           </div>
-          <div style={{ padding: '12px 16px 16px' }}>
-            <TreeGraph tree={tree} />
+          <div style={{ padding: '8px 12px' }}>
+            {deps.map((dep, i) => (
+              <div
+                key={dep.id}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 10,
+                  padding: '8px 4px',
+                  borderBottom: i < deps.length - 1 ? '1px solid var(--gray-100)' : 'none',
+                }}
+              >
+                <span className="req-code">{dep.id}</span>
+                <span style={{ fontSize: 13, color: 'var(--navy-700)', flex: 1 }}>{dep.name}</span>
+                <StatusBadge status={dep.status} />
+              </div>
+            ))}
           </div>
         </div>
       )}
 
-      <div style={{ textAlign: 'center', paddingTop: 8 }}>
-        <button className="btn btn-primary btn-lg" onClick={onStart}>
-          <Icon.Play /> Avvia decision tree
-        </button>
-        {req.status !== 'not_evaluated' && (
-          <p style={{ marginTop: 10, fontSize: 12, color: 'var(--gray-500)' }}>
-            Attenzione: il risultato precedente ({req.status.toUpperCase()}) verrà sovrascritto.
-          </p>
-        )}
-      </div>
+      {tree && (
+        <div style={{ marginBottom: 4 }}>
+          <div className="tree-graph-wrap">
+            <div className="tree-graph-header">
+              <span className="tree-graph-title">Anteprima decision tree — {req.id}</span>
+            </div>
+            <div style={{ padding: '12px 16px 16px' }}>
+              <TreeGraph tree={tree} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -197,29 +227,31 @@ function DTExecution({ req, onComplete, onBack }) {
       )}
 
       {/* Graph */}
-      <div className="tree-graph-wrap">
-        <div className="tree-graph-header">
-          <span className="tree-graph-title">Decision tree — {req.id}</span>
-          <span style={{ fontSize: 11, color: 'var(--gray-400)' }}>
-            {Math.max(0, visitedIds.size - 1)} nodi visitati
-          </span>
-        </div>
-        <div style={{ padding: '12px 16px 16px' }}>
-          <TreeGraph tree={tree} currentNodeId={current?.id} visitedIds={visitedIds} />
-        </div>
-        <div style={{ display: 'flex', gap: 16, padding: '8px 16px 12px', borderTop: '1px solid var(--gray-100)', flexWrap: 'wrap' }}>
-          {[
-            { color: '#dbeafe', border: '#2563eb', label: 'Visitato' },
-            { color: '#2563eb', border: '#1d4ed8', label: 'Corrente' },
-            { color: '#f8fafc', border: '#cbd5e1', label: 'Non visitato' },
-            { color: '#dcfce7', border: '#16a34a', label: 'PASS' },
-            { color: '#fee2e2', border: '#dc2626', label: 'FAIL' },
-          ].map(({ color, border, label }) => (
-            <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--gray-500)' }}>
-              <div style={{ width: 12, height: 12, background: color, border: `1.5px solid ${border}`, borderRadius: 3 }} />
-              {label}
-            </div>
-          ))}
+      <div>
+        <div className="tree-graph-wrap">
+          <div className="tree-graph-header">
+            <span className="tree-graph-title">Decision tree — {req.id}</span>
+            <span style={{ fontSize: 11, color: 'var(--gray-400)' }}>
+              {Math.max(0, visitedIds.size - 1)} nodi visitati
+            </span>
+          </div>
+          <div style={{ padding: '12px 16px 16px' }}>
+            <TreeGraph tree={tree} currentNodeId={current?.id} visitedIds={visitedIds} />
+          </div>
+          <div style={{ display: 'flex', gap: 16, padding: '8px 16px 12px', borderTop: '1px solid var(--gray-100)', flexWrap: 'wrap' }}>
+            {[
+              { color: '#dbeafe', border: '#2563eb', label: 'Visitato' },
+              { color: '#2563eb', border: '#1d4ed8', label: 'Corrente' },
+              { color: '#f8fafc', border: '#cbd5e1', label: 'Non visitato' },
+              { color: '#dcfce7', border: '#16a34a', label: 'PASS' },
+              { color: '#fee2e2', border: '#dc2626', label: 'FAIL' },
+            ].map(({ color, border, label }) => (
+              <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--gray-500)' }}>
+                <div style={{ width: 12, height: 12, background: color, border: `1.5px solid ${border}`, borderRadius: 3 }} />
+                {label}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>
@@ -235,6 +267,7 @@ export default function EvaluationPage({ device, navigate }) {
   const [selectedReqId,   setSelectedReqId]   = useState(null)
   const [dtActive,        setDtActive]         = useState(false)
   const [showExit,        setShowExit]         = useState(false)
+  const { showToast, toasts, dismiss } = useToast()
 
   if (!device) return <div className="page"><p>Dispositivo non trovato.</p></div>
 
@@ -272,7 +305,7 @@ export default function EvaluationPage({ device, navigate }) {
   }
 
   const handleSaveExit = () => {
-    alert('Sessione salvata (simulazione). File JSON disponibile per il download.')
+    showToast('Sessione salvata. File JSON disponibile per il download.', 'info')
     setShowExit(false)
     navigate({ type: 'device-detail' })
   }
@@ -287,7 +320,7 @@ export default function EvaluationPage({ device, navigate }) {
         ]}
         actions={
           <>
-            <button className="btn btn-ghost btn-sm" onClick={() => alert('Sessione salvata (simulazione).')}>
+            <button className="btn btn-ghost btn-sm" onClick={() => showToast('Sessione salvata.', 'info')}>
               <Icon.Save /> Salva sessione
             </button>
             <button className="btn btn-secondary btn-sm" onClick={() => setShowExit(true)}>
@@ -376,6 +409,14 @@ export default function EvaluationPage({ device, navigate }) {
             ) : selectedReq ? (
               <RequirementDetail
                 req={selectedReq}
+                deps={(() => {
+                  const dtInfo = mockDecisionTrees.find(dt => dt.reqId === selectedReq.id)
+                  const allReqs = sessionAssets.flatMap(a => a.requirements)
+                  return (dtInfo?.dependencies ?? []).map(depId => {
+                    const found = allReqs.find(r => r.id === depId)
+                    return { id: depId, name: REQUIREMENT_NAMES[depId] ?? depId, status: found?.status ?? 'not_evaluated' }
+                  })
+                })()}
                 onStart={() => setDtActive(true)}
                 onBack={() => setSelectedReqId(null)}
               />
@@ -449,6 +490,7 @@ export default function EvaluationPage({ device, navigate }) {
           onCancel={() => setShowExit(false)}
         />
       )}
+      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </>
   )
 }

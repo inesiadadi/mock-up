@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { StatusBadge, TypeBadge, Modal, Topbar } from '../components/Shared'
+import { StatusBadge, TypeBadge, Modal, Topbar, useToast, ToastContainer } from '../components/Shared'
 import { Icon } from '../components/Icons'
 
-function ExportModal({ onClose }) {
+function ExportModal({ onClose, onExport }) {
   const [format, setFormat] = useState('pdf')
   return (
     <Modal
@@ -11,7 +11,7 @@ function ExportModal({ onClose }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Annulla</button>
-          <button className="btn btn-primary" onClick={() => { alert(`Report esportato in ${format.toUpperCase()} (simulazione).`); onClose() }}>
+          <button className="btn btn-primary" onClick={() => { onClose(); onExport?.(format) }}>
             <Icon.Download /> Esporta {format.toUpperCase()}
           </button>
         </>
@@ -81,6 +81,7 @@ export default function ResultsPage({ device, sessionAssets, navigate }) {
   const assets = sessionAssets ?? device?.assets ?? []
   const [showExport, setShowExport] = useState(false)
   const [expanded,   setExpanded]   = useState({})
+  const { showToast, toasts, dismiss } = useToast()
 
   if (!device) return <div className="page"><p>Dispositivo non trovato.</p></div>
 
@@ -127,29 +128,61 @@ export default function ResultsPage({ device, sessionAssets, navigate }) {
         {/* Overall result banner */}
         <div style={{
           background: deviceResult === 'pass' ? 'var(--green-600)' : deviceResult === 'fail' ? 'var(--red-600)' : 'var(--navy-700)',
-          color: 'white', borderRadius: 'var(--radius-lg)', padding: '20px 24px',
-          display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20,
+          color: 'white', borderRadius: 'var(--radius-lg)', padding: '20px 24px 16px',
+          marginBottom: 20,
         }}>
-          <span style={{ opacity: .9 }}>
-            {deviceResult === 'pass'
-              ? <Icon.CheckCircle width={40} height={40} />
-              : deviceResult === 'fail'
-              ? <Icon.XCircle width={40} height={40} />
-              : <Icon.Warning width={40} height={40} />
-            }
-          </span>
-          <div>
-            <p style={{ fontSize: 22, fontWeight: 800, letterSpacing: '.02em', marginBottom: 2 }}>
-              {deviceResult === 'pass' ? 'CONFORME' : deviceResult === 'fail' ? 'NON CONFORME' : 'VALUTAZIONE INCOMPLETA'}
-            </p>
-            <p style={{ fontSize: 13, opacity: .85 }}>
-              {device.name} — Standard EN18031 · {new Date().toLocaleDateString('it-IT')}
-            </p>
+          {/* Top row */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 16 }}>
+            <span style={{ opacity: .9 }}>
+              {deviceResult === 'pass'
+                ? <Icon.CheckCircle width={40} height={40} />
+                : deviceResult === 'fail'
+                ? <Icon.XCircle width={40} height={40} />
+                : <Icon.Warning width={40} height={40} />
+              }
+            </span>
+            <div>
+              <p style={{ fontSize: 22, fontWeight: 800, letterSpacing: '.02em', marginBottom: 2 }}>
+                {deviceResult === 'pass' ? 'CONFORME' : deviceResult === 'fail' ? 'NON CONFORME' : 'VALUTAZIONE INCOMPLETA'}
+              </p>
+              <p style={{ fontSize: 13, opacity: .8 }}>
+                {device.name} — Standard EN18031 · {new Date().toLocaleDateString('it-IT')}
+              </p>
+            </div>
+            <div style={{ marginLeft: 'auto', textAlign: 'right', flexShrink: 0 }}>
+              <p style={{ fontSize: 12, opacity: .7, marginBottom: 2 }}>Requisiti verificati</p>
+              <p style={{ fontSize: 26, fontWeight: 800, lineHeight: 1 }}>{pass + fail + na}/{total}</p>
+            </div>
           </div>
-          <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-            <p style={{ fontSize: 12, opacity: .75, marginBottom: 4 }}>Requisiti verificati</p>
-            <p style={{ fontSize: 24, fontWeight: 800 }}>{pass + fail + na}/{total}</p>
-          </div>
+
+          {/* Breakdown bar */}
+          {total > 0 && (
+            <div>
+              <div style={{
+                display: 'flex', height: 10, borderRadius: 6,
+                overflow: 'hidden', gap: 2, background: 'rgba(255,255,255,.15)',
+              }}>
+                {pass    > 0 && <div style={{ flex: pass,    background: '#4ade80', borderRadius: 3 }} />}
+                {fail    > 0 && <div style={{ flex: fail,    background: '#f87171', borderRadius: 3 }} />}
+                {na      > 0 && <div style={{ flex: na,      background: '#fbbf24', borderRadius: 3 }} />}
+                {pending > 0 && <div style={{ flex: pending, background: 'rgba(255,255,255,.25)', borderRadius: 3 }} />}
+              </div>
+              <div style={{ display: 'flex', gap: 16, marginTop: 8, flexWrap: 'wrap' }}>
+                {[
+                  { label: 'PASS',        value: pass,    dot: '#4ade80' },
+                  { label: 'FAIL',        value: fail,    dot: '#f87171' },
+                  { label: 'N/A',         value: na,      dot: '#fbbf24' },
+                  { label: 'Da valutare', value: pending, dot: 'rgba(255,255,255,.4)' },
+                ].filter(i => i.value > 0).map(({ label, value, dot }) => (
+                  <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, opacity: .9 }}>
+                    <div style={{ width: 9, height: 9, borderRadius: 2, background: dot, flexShrink: 0 }} />
+                    <span style={{ fontWeight: 700 }}>{value}</span>
+                    <span style={{ opacity: .75 }}>{label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Stats row */}
@@ -224,7 +257,19 @@ export default function ResultsPage({ device, sessionAssets, navigate }) {
                           <span className="req-code">{req.id}</span>
                           <span style={{ fontSize: 13, color: 'var(--navy-700)' }}>{req.name}</span>
                         </div>
-                        {isExpanded && <PathSection path={req.path} />}
+                        {isExpanded && (
+                          <>
+                            <PathSection path={req.path} />
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--gray-100)' }}>
+                              <button
+                                className="btn btn-ghost btn-sm"
+                                onClick={(e) => { e.stopPropagation(); navigate({ type: 'evaluation' }) }}
+                              >
+                                <Icon.RotateCcw /> Riesegui
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                       <StatusBadge status={req.status} />
                     </div>
@@ -246,7 +291,8 @@ export default function ResultsPage({ device, sessionAssets, navigate }) {
         )}
       </div>
 
-      {showExport && <ExportModal onClose={() => setShowExport(false)} />}
+      {showExport && <ExportModal onClose={() => setShowExport(false)} onExport={(fmt) => showToast(`Report ${fmt.toUpperCase()} esportato.`, 'info')} />}
+      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </>
   )
 }

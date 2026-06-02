@@ -1,3 +1,4 @@
+import { useState, useEffect, useCallback } from 'react'
 import { Icon } from './Icons'
 
 /* ─── StatusBadge ──────────────────────────────────────────────── */
@@ -90,11 +91,67 @@ export function Topbar({ crumbs = [], actions }) {
 }
 
 /* ─── Sidebar ────────────────────────────────────────────────────── */
-export function Sidebar({ currentSection, navigate }) {
+/* ─── Toast ──────────────────────────────────────────────────────── */
+function ToastItem({ id, message, type, onDismiss }) {
+  useEffect(() => {
+    const t = setTimeout(() => onDismiss(id), 3500)
+    return () => clearTimeout(t)
+  }, [id, onDismiss])
+  const icons = {
+    success: <Icon.CheckCircle />,
+    info:    <Icon.Info />,
+    warning: <Icon.Warning />,
+    error:   <Icon.Warning />,
+  }
+  return (
+    <div className={`toast toast-${type}`}>
+      {icons[type] ?? icons.success}
+      <span className="toast-msg">{message}</span>
+      <button className="toast-close" onClick={() => onDismiss(id)}><Icon.X /></button>
+    </div>
+  )
+}
+
+export function ToastContainer({ toasts, onDismiss }) {
+  if (!toasts?.length) return null
+  return (
+    <div className="toast-container">
+      {toasts.map(t => <ToastItem key={t.id} {...t} onDismiss={onDismiss} />)}
+    </div>
+  )
+}
+
+export function useToast() {
+  const [toasts, setToasts] = useState([])
+  const dismiss  = useCallback((id) => setToasts(p => p.filter(t => t.id !== id)), [])
+  const showToast = useCallback((message, type = 'success') => {
+    setToasts(p => [...p, { id: Date.now() + Math.random(), message, type }])
+  }, [])
+  return { showToast, toasts, dismiss }
+}
+
+/* ─── Sidebar ────────────────────────────────────────────────────── */
+export function Sidebar({ currentSection, navigate, device = null }) {
   const items = [
-    { key: 'device',        label: 'Dispositivo',    Icon: Icon.Device },
-    { key: 'decision-trees', label: 'Decision Tree',  Icon: Icon.Tree },
+    { key: 'device',         label: 'Dispositivo',   Icon: Icon.Device },
+    { key: 'decision-trees', label: 'Decision Tree', Icon: Icon.Tree },
   ]
+
+  const allReqs       = device?.assets.flatMap(a => a.requirements) ?? []
+  const passCount     = allReqs.filter(r => r.status === 'pass').length
+  const failCount     = allReqs.filter(r => r.status === 'fail').length
+  const deviceStatus  = !allReqs.length ? 'not_evaluated'
+    : allReqs.some(r => r.status === 'fail')  ? 'fail'
+    : allReqs.every(r => r.status === 'pass' || r.status === 'not_applicable') ? 'pass'
+    : allReqs.some(r => r.status !== 'not_evaluated') ? 'in_progress'
+    : 'not_evaluated'
+
+  const statusColor = {
+    pass:          'var(--green-500)',
+    fail:          'var(--red-500)',
+    in_progress:   'var(--blue)',
+    not_evaluated: 'var(--gray-500)',
+  }[deviceStatus] ?? 'var(--gray-500)'
 
   return (
     <aside className="sidebar">
@@ -122,8 +179,40 @@ export function Sidebar({ currentSection, navigate }) {
             {label}
           </button>
         ))}
-      </nav>
 
+        {/* ── Device info panel ── */}
+        {device && (
+          <div style={{
+            margin: '6px 4px 4px',
+            padding: '12px 14px',
+            background: 'rgba(255,255,255,.06)',
+            borderRadius: 10,
+            borderLeft: `3px solid ${statusColor}`,
+          }}>
+            <p style={{
+              fontSize: 12, fontWeight: 700, color: 'white',
+              marginBottom: 2, lineHeight: 1.3,
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            }}>
+              {device.name}
+            </p>
+            <p style={{
+              fontSize: 10, color: 'var(--gray-400)', marginBottom: 8,
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            }}>
+              {device.os}
+            </p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <StatusBadge status={deviceStatus} />
+              {allReqs.length > 0 && (
+                <span style={{ fontSize: 10, color: 'var(--gray-500)', fontWeight: 600 }}>
+                  {passCount + failCount}/{allReqs.length} req
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </nav>
     </aside>
   )
 }

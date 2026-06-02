@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Modal, Topbar } from '../components/Shared'
+import { useState, useMemo } from 'react'
+import { Modal, Topbar, useToast, ToastContainer } from '../components/Shared'
 import { Icon } from '../components/Icons'
 import TreeGraph from '../components/TreeGraph'
 import { buildDecisionTree } from '../data'
@@ -130,30 +130,144 @@ function DeleteDTModal({ dt, onConfirm, onCancel }) {
   )
 }
 
+/* ─── Utility ──────────────────────────────────────────────────── */
+function flattenTree(node, out = []) {
+  if (!node) return out
+  out.push(node)
+  if (node.yes) flattenTree(node.yes, out)
+  if (node.no)  flattenTree(node.no,  out)
+  return out
+}
+
+/* ─── Edit Arc Modal (UC-33, UC-34) ────────────────────────────── */
+function EditArcModal({ tree, onClose, showToast }) {
+  const allNodes      = useMemo(() => flattenTree(tree), [tree])
+  const internalNodes = allNodes.filter(n => n.yes && n.no)
+
+  const [sourceId, setSourceId] = useState(internalNodes[0]?.id ?? '')
+  const [branch,   setBranch]   = useState('yes')
+  const [destId,   setDestId]   = useState('')
+  const [error,    setError]    = useState('')
+
+  const sourceNode  = allNodes.find(n => n.id === sourceId)
+  const currentDest = sourceNode?.[branch]
+  const availDests  = allNodes.filter(n => n.id !== sourceId)
+
+  const handleSave = () => {
+    if (!destId) { setError('Seleziona la nuova destinazione.'); return }
+    // UC-34: duplicate link detection
+    if (destId === currentDest?.id) {
+      setError(`Collegamento duplicato: "${sourceId}" → ${branch === 'yes' ? 'Sì' : 'No'} → "${destId}" esiste già.`)
+      return
+    }
+    setError('')
+    onClose()
+    showToast('Collegamento modificato (simulazione).', 'success')
+  }
+
+  return (
+    <Modal
+      title="Modifica destinazione collegamento"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-secondary" onClick={onClose}>Annulla</button>
+          <button className="btn btn-primary" onClick={handleSave}><Icon.Save /> Salva</button>
+        </>
+      }
+    >
+      <div className="form-group">
+        <label className="form-label">Nodo sorgente</label>
+        <select className="form-select" value={sourceId}
+          onChange={e => { setSourceId(e.target.value); setDestId(''); setError('') }}>
+          {internalNodes.map(n => (
+            <option key={n.id} value={n.id}>{n.id}</option>
+          ))}
+        </select>
+      </div>
+      <div className="form-group">
+        <label className="form-label">Ramo</label>
+        <div style={{ display: 'flex', gap: 20 }}>
+          {[{ v: 'yes', l: 'Sì' }, { v: 'no', l: 'No' }].map(({ v, l }) => (
+            <label key={v} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+              <input type="radio" name="arc-branch" value={v} checked={branch === v}
+                onChange={() => { setBranch(v); setDestId(''); setError('') }} />
+              <span style={{ color: v === 'yes' ? 'var(--green-600)' : 'var(--red-600)' }}>{l}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+      {currentDest && (
+        <div className="alert alert-info" style={{ marginBottom: 12 }}>
+          <Icon.Info />
+          <span>Destinazione attuale: <strong>{currentDest.id}</strong>{currentDest.result ? ` (${currentDest.result.toUpperCase()})` : ''}</span>
+        </div>
+      )}
+      <div className="form-group" style={{ marginBottom: error ? 12 : 0 }}>
+        <label className="form-label">Nuova destinazione <span className="required">*</span></label>
+        <select className="form-select" value={destId}
+          onChange={e => { setDestId(e.target.value); setError('') }}>
+          <option value="">— Seleziona nodo —</option>
+          {availDests.map(n => (
+            <option key={n.id} value={n.id}>
+              {n.id}{n.result ? ` (${n.result.toUpperCase()})` : ''}
+            </option>
+          ))}
+        </select>
+      </div>
+      {error && (
+        <div className="alert alert-error" style={{ marginBottom: 0 }}>
+          <Icon.Warning /><span>{error}</span>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
 /* ─── DT Editor ────────────────────────────────────────────────── */
 function DTEditor({ dt, allDTs, onClose, onUpdateDeps }) {
   const tree = buildDecisionTree(dt.reqId)
-  const [showAddNode, setShowAddNode]   = useState(false)
-  const [showAddDep,  setShowAddDep]    = useState(false)
-  const [deps, setDeps] = useState([...dt.dependencies])
-  const [notification, setNotification] = useState('')
 
-  const notify = (msg) => { setNotification(msg); setTimeout(() => setNotification(''), 3000) }
+  const [showAddNode,       setShowAddNode]       = useState(false)
+  const [showAddDep,        setShowAddDep]         = useState(false)
+  const [showEditArc,       setShowEditArc]         = useState(false)
+  const [deleteMode,        setDeleteMode]          = useState(false)
+  const [selectedDeleteNode, setSelectedDeleteNode] = useState(null)
+  const [deps, setDeps] = useState([...dt.dependencies])
+  const { showToast, toasts, dismiss } = useToast()
 
   const handleAddDep = (reqId) => {
-    if (deps.includes(reqId)) { notify('Dipendenza già presente.'); return }
+    if (deps.includes(reqId)) { showToast('Dipendenza già presente.', 'warning'); return }
     const newDeps = [...deps, reqId]
     setDeps(newDeps)
     onUpdateDeps(dt.reqId, newDeps)
     setShowAddDep(false)
-    notify('Dipendenza aggiunta.')
+    showToast('Dipendenza aggiunta.', 'success')
   }
 
   const handleRemoveDep = (reqId) => {
     const newDeps = deps.filter(d => d !== reqId)
     setDeps(newDeps)
     onUpdateDeps(dt.reqId, newDeps)
-    notify('Dipendenza rimossa.')
+    showToast('Dipendenza rimossa.', 'info')
+  }
+
+  const enterDeleteMode = () => {
+    setDeleteMode(true)
+    setShowEditArc(false)
+    setSelectedDeleteNode(null)
+  }
+  const exitDeleteMode = () => { setDeleteMode(false); setSelectedDeleteNode(null) }
+
+  // UC-32 / UC-38: click node in delete mode
+  const handleNodeClick = (node) => {
+    if (!deleteMode) return
+    if (node.id === tree?.id) {
+      // UC-38: root node cannot be deleted
+      showToast('Il nodo radice non può essere eliminato.', 'error')
+      return
+    }
+    setSelectedDeleteNode(node)
   }
 
   return (
@@ -165,13 +279,13 @@ function DTEditor({ dt, allDTs, onClose, onUpdateDeps }) {
         ]}
         actions={
           <>
-            <button className="btn btn-ghost btn-sm" onClick={() => alert('Annullamento modifiche (simulazione).')}>
+            <button className="btn btn-ghost btn-sm" onClick={() => { exitDeleteMode(); showToast('Modifiche annullate.', 'info') }}>
               <Icon.RotateCcw /> Annulla
             </button>
-            <button className="btn btn-secondary btn-sm" onClick={() => alert('Esportazione JSON (simulazione).')}>
+            <button className="btn btn-secondary btn-sm" onClick={() => showToast('Decision tree esportato (simulazione).', 'info')}>
               <Icon.Download /> Esporta
             </button>
-            <button className="btn btn-primary btn-sm" onClick={() => { notify('Modifiche salvate.') }}>
+            <button className="btn btn-primary btn-sm" onClick={() => { exitDeleteMode(); showToast('Modifiche salvate.', 'success') }}>
               <Icon.Save /> Salva
             </button>
           </>
@@ -179,31 +293,47 @@ function DTEditor({ dt, allDTs, onClose, onUpdateDeps }) {
       />
 
       <div className="page">
-        {notification && (
-          <div className="alert alert-success" style={{ marginBottom: 16 }}>
-            <Icon.CheckCircle /><span>{notification}</span>
-          </div>
-        )}
-
         <div className="dt-editor-layout">
           {/* Graph canvas */}
           <div>
+            {/* UC-32: instruction banner when in delete mode */}
+            {deleteMode && (
+              <div className="alert alert-warning" style={{ marginBottom: 12 }}>
+                <Icon.Warning />
+                <span>
+                  Modalità eliminazione — <strong>clicca un nodo</strong> nel grafo per selezionarlo.
+                  <button className="btn btn-ghost btn-sm" style={{ marginLeft: 12 }} onClick={exitDeleteMode}>
+                    <Icon.X /> Annulla
+                  </button>
+                </span>
+              </div>
+            )}
+
             <div className="card" style={{ marginBottom: 16 }}>
               <div className="editor-toolbar">
-                <button className="btn btn-secondary btn-sm" onClick={() => setShowAddNode(true)}>
+                <button className="btn btn-secondary btn-sm" onClick={() => { setShowAddNode(true); exitDeleteMode() }}>
                   <Icon.Plus /> Aggiungi nodo
                 </button>
-                <button className="btn btn-ghost btn-sm" onClick={() => alert('Elimina nodo: seleziona prima un nodo nel grafo.')}>
-                  <Icon.Trash /> Elimina nodo
+                {/* UC-32: toggle delete mode */}
+                <button
+                  className={`btn btn-sm ${deleteMode ? 'btn-danger' : 'btn-ghost'}`}
+                  onClick={() => deleteMode ? exitDeleteMode() : enterDeleteMode()}
+                >
+                  <Icon.Trash /> {deleteMode ? 'Annulla eliminazione' : 'Elimina nodo'}
                 </button>
-                <button className="btn btn-ghost btn-sm" onClick={() => alert('Modifica collegamento: seleziona un arco nel grafo.')}>
+                {/* UC-33: open edit arc modal */}
+                <button className="btn btn-ghost btn-sm" onClick={() => { setShowEditArc(true); exitDeleteMode() }}>
                   <Icon.Edit /> Modifica arco
                 </button>
               </div>
 
               {tree ? (
                 <div style={{ padding: '16px' }}>
-                  <TreeGraph tree={tree} />
+                  <TreeGraph
+                    tree={tree}
+                    onNodeClick={deleteMode ? handleNodeClick : null}
+                    selectedNodeId={selectedDeleteNode?.id ?? null}
+                  />
                 </div>
               ) : (
                 <div className="empty-state" style={{ padding: '40px' }}>
@@ -264,14 +394,54 @@ function DTEditor({ dt, allDTs, onClose, onUpdateDeps }) {
         </div>
       </div>
 
-      {showAddNode && <AddNodeModal onClose={() => setShowAddNode(false)} onAdd={() => { setShowAddNode(false); notify('Nodo aggiunto (simulazione).') }} />}
-      {showAddDep  && <AddDepModal dt={{ ...dt, dependencies: deps }} allDTs={allDTs} onClose={() => setShowAddDep(false)} onAdd={handleAddDep} />}
+      {showAddNode && (
+        <AddNodeModal onClose={() => setShowAddNode(false)} onAdd={() => { setShowAddNode(false); showToast('Nodo aggiunto (simulazione).', 'success') }} />
+      )}
+      {showAddDep && (
+        <AddDepModal dt={{ ...dt, dependencies: deps }} allDTs={allDTs} onClose={() => setShowAddDep(false)} onAdd={handleAddDep} />
+      )}
+
+      {/* UC-33 / UC-34: edit arc modal */}
+      {showEditArc && tree && (
+        <EditArcModal tree={tree} onClose={() => setShowEditArc(false)} showToast={showToast} />
+      )}
+
+      {/* UC-32 confirm delete node */}
+      {selectedDeleteNode && (
+        <Modal
+          title="Elimina nodo"
+          onClose={exitDeleteMode}
+          footer={
+            <>
+              <button className="btn btn-secondary" onClick={exitDeleteMode}>Annulla</button>
+              <button className="btn btn-danger" onClick={() => {
+                showToast(`Nodo "${selectedDeleteNode.id}" eliminato (simulazione).`, 'success')
+                exitDeleteMode()
+              }}>
+                <Icon.Trash /> Elimina nodo
+              </button>
+            </>
+          }
+        >
+          <div className="alert alert-error" style={{ marginBottom: 12 }}>
+            <Icon.Warning />
+            <span>Stai per eliminare il nodo <strong>{selectedDeleteNode.id}</strong> e tutti i suoi sotto-rami.</span>
+          </div>
+          <p style={{ fontSize: 13, color: 'var(--gray-500)', lineHeight: 1.6 }}>
+            I collegamenti che puntano a questo nodo verranno rimossi e la struttura dell'albero verrà aggiornata.
+            Questa operazione non è reversibile.
+          </p>
+        </Modal>
+      )}
+
+      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </>
   )
 }
 
 /* ─── Main DT List Page ────────────────────────────────────────── */
 export default function DecisionTreePage({ navigate }) {
+  const { showToast: showListToast, toasts: listToasts, dismiss: listDismiss } = useToast()
   const [trees, setTrees]       = useState([
     { id: 'dt-acm01', reqId: 'ACM-01', reqName: 'Access Control Mechanism – Basic',                   dependencies: [] },
     { id: 'dt-acm02', reqId: 'ACM-02', reqName: 'Access Control Mechanism – Policy Enforcement',       dependencies: ['ACM-01'] },
@@ -385,7 +555,7 @@ export default function DecisionTreePage({ navigate }) {
 
               <div style={{ display: 'flex', gap: 4, flexShrink: 0 }} onClick={e => e.stopPropagation()}>
                 <button className="btn-icon" title="Modifica" onClick={() => setEditing(dt)}><Icon.Edit /></button>
-                <button className="btn-icon" title="Esporta" onClick={() => alert(`Esportazione ${dt.reqId} (simulazione).`)}><Icon.Download /></button>
+                <button className="btn-icon" title="Esporta" onClick={() => showListToast(`Decision tree ${dt.reqId} esportato (simulazione).`, 'info')}><Icon.Download /></button>
                 <button className="btn-icon" title="Elimina" style={{ color: 'var(--red-500)' }} onClick={() => setToDelete(dt)}><Icon.Trash /></button>
               </div>
             </div>
@@ -401,7 +571,7 @@ export default function DecisionTreePage({ navigate }) {
         )}
       </div>
 
-      {showImport && <ImportDTModal onClose={() => setShowImport(false)} onImport={handleImport} />}
+      {showImport && <ImportDTModal onClose={() => setShowImport(false)} onImport={(name) => { handleImport(name); showListToast('Decision tree importato.', 'success') }} />}
       {toDelete   && (
         <Modal
           title="Elimina decision tree"
@@ -409,7 +579,7 @@ export default function DecisionTreePage({ navigate }) {
           footer={
             <>
               <button className="btn btn-secondary" onClick={() => setToDelete(null)}>Annulla</button>
-              <button className="btn btn-danger" onClick={handleDelete}><Icon.Trash /> Elimina</button>
+              <button className="btn btn-danger" onClick={() => { showListToast(`Decision tree ${toDelete.reqId} eliminato.`, 'error'); handleDelete() }}><Icon.Trash /> Elimina</button>
             </>
           }
         >
@@ -419,6 +589,7 @@ export default function DecisionTreePage({ navigate }) {
           </div>
         </Modal>
       )}
+      <ToastContainer toasts={listToasts} onDismiss={listDismiss} />
     </>
   )
 }

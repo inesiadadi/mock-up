@@ -79,9 +79,10 @@ function ImportDeviceModal({ onClose, onImport }) {
 
 function ResumeSessionModal({ onClose, onResume }) {
   const [file, setFile] = useState(null)
+  const [error, setError] = useState('')
   return (
     <Modal title="Riprendi sessione salvata" onClose={onClose}
-      footer={<><button className="btn btn-secondary" onClick={onClose}>Annulla</button><button className="btn btn-primary" onClick={() => { if (file) onResume(); else alert('Seleziona un file.') }}><Icon.Play /> Riprendi</button></>}
+      footer={<><button className="btn btn-secondary" onClick={onClose}>Annulla</button><button className="btn btn-primary" onClick={() => { if (file) { setError(''); onResume() } else setError('Seleziona un file di sessione.') }}><Icon.Play /> Riprendi</button></>}
     >
       <div className="alert alert-info"><Icon.Info /><span>Carica il file JSON o CSV di una sessione precedente.</span></div>
       <div className="upload-zone" onClick={() => document.getElementById('ses-inp-land').click()}>
@@ -90,6 +91,7 @@ function ResumeSessionModal({ onClose, onResume }) {
         {file ? <p className="upload-zone-text" style={{ color: 'var(--blue)', fontWeight: 600 }}>{file.name}</p>
                : <><p className="upload-zone-text">Seleziona file di sessione</p><p className="upload-zone-sub">.json o .csv</p></>}
       </div>
+      {error && <p className="form-error" style={{ marginTop: 8 }}>{error}</p>}
     </Modal>
   )
 }

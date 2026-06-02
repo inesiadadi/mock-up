@@ -1,17 +1,37 @@
 import { useMemo } from 'react'
 
 /* ─── Layout algorithm ─────────────────────────────────────────
-   Assigns (x, y) in [0,1] space to every node in the binary tree.
-   x: midpoint of the node's horizontal range
-   y: depth level
+   1. DFS left-to-right: assign sequential slot indices to leaves
+   2. Internal nodes get xSlot = midpoint of their two children
+   This guarantees leaves are evenly spaced and never overlap.
    ─────────────────────────────────────────────────────────────── */
-function layoutTree(node, depth = 0, left = 0, right = 1, out = {}) {
-  if (!node) return out
-  const x = (left + right) / 2
-  out[node.id] = { x, y: depth, node }
-  if (node.yes) layoutTree(node.yes, depth + 1, left,     x, out)
-  if (node.no)  layoutTree(node.no,  depth + 1, x, right, out)
+function layoutTree(root) {
+  const out = {}
+  let leafSlot = 0
+
+  function assign(node, depth) {
+    if (!node) return 0
+    if (!node.yes && !node.no) {
+      const xSlot = leafSlot + 0.5
+      leafSlot++
+      out[node.id] = { xSlot, y: depth, node }
+      return xSlot
+    }
+    const leftX  = assign(node.yes, depth + 1)
+    const rightX = assign(node.no,  depth + 1)
+    const xSlot  = (leftX + rightX) / 2
+    out[node.id] = { xSlot, y: depth, node }
+    return xSlot
+  }
+
+  assign(root, 0)
   return out
+}
+
+function countLeaves(node) {
+  if (!node) return 0
+  if (!node.yes && !node.no) return 1
+  return countLeaves(node.yes) + countLeaves(node.no)
 }
 
 function collectEdges(node, edges = []) {
@@ -27,12 +47,14 @@ function getDepth(node) {
 }
 
 /* ─── Node colors ──────────────────────────────────────────────── */
-function nodeStyle(node, currentId, visitedIds = new Set(), answeredMap = {}) {
-  const isCurrent   = node.id === currentId
-  const isVisited   = visitedIds.has(node.id)
-  const isResult    = !!node.result
+function nodeStyle(node, currentId, visitedIds = new Set(), selectedNodeId = null) {
+  const isCurrent  = node.id === currentId
+  const isSelected = selectedNodeId && node.id === selectedNodeId
+  const isVisited  = visitedIds.has(node.id)
+  const isResult   = !!node.result
 
-  if (isCurrent) return { fill: '#2563eb', stroke: '#1d4ed8', text: '#fff', ring: true }
+  if (isSelected) return { fill: '#fff7ed', stroke: '#f97316', text: '#c2410c', selected: true }
+  if (isCurrent)  return { fill: '#2563eb', stroke: '#1d4ed8', text: '#fff', ring: true }
   if (isResult) {
     if (node.result === 'pass')           return { fill: '#dcfce7', stroke: '#16a34a', text: '#15803d' }
     if (node.result === 'fail')           return { fill: '#fee2e2', stroke: '#dc2626', text: '#dc2626' }
@@ -45,45 +67,51 @@ function nodeStyle(node, currentId, visitedIds = new Set(), answeredMap = {}) {
 /* ─── Main component ───────────────────────────────────────────── */
 export default function TreeGraph({
   tree,
-  currentNodeId = null,
-  visitedIds = new Set(),
-  answeredMap = {},
-  width = 680,
+  currentNodeId  = null,
+  visitedIds     = new Set(),
+  answeredMap    = {},
+  width          = 680,
+  onNodeClick    = null,
+  selectedNodeId = null,
 }) {
   const positions = useMemo(() => layoutTree(tree), [tree])
   const edges     = useMemo(() => collectEdges(tree), [tree])
   const depth     = useMemo(() => getDepth(tree), [tree])
+  const nLeaves   = useMemo(() => countLeaves(tree), [tree])
 
-  const PAD_X = 60
-  const PAD_Y = 48
-  const NODE_W = 130
-  const NODE_H = 38
-  const LEVEL_H = 90
+  const PAD_X    = 60
+  const PAD_Y    = 48
+  const NODE_W   = 130
+  const NODE_H   = 38
+  const NODE_GAP = 24
+  const SLOT_W   = NODE_W + NODE_GAP
+  const LEVEL_H  = 90
+
+  const svgWidth  = Math.max(width, PAD_X * 2 + nLeaves * SLOT_W)
   const svgHeight = PAD_Y * 2 + depth * LEVEL_H + NODE_H
 
-  const toSvg = (x, y) => ({
-    cx: PAD_X + x * (width - PAD_X * 2),
+  const toSvg = (xSlot, y) => ({
+    cx: PAD_X + xSlot * SLOT_W,
     cy: PAD_Y + y * LEVEL_H + NODE_H / 2,
   })
 
-  const getNodeRect = (x, y) => {
-    const { cx, cy } = toSvg(x, y)
-    return { x: cx - NODE_W / 2, y: cy - NODE_H / 2, cx, cy }
+  const getNodeRect = (xSlot, y) => {
+    const { cx, cy } = toSvg(xSlot, y)
+    return { cx, cy }
   }
 
   return (
     <svg
       className="tree-graph-svg"
-      viewBox={`0 0 ${width} ${svgHeight}`}
-      style={{ height: svgHeight }}
+      viewBox={`0 0 ${svgWidth} ${svgHeight}`}
     >
       {/* Edges */}
       {edges.map((e, i) => {
         const fromPos = positions[e.from]
         const toPos   = positions[e.to]
         if (!fromPos || !toPos) return null
-        const from = getNodeRect(fromPos.x, fromPos.y)
-        const to   = getNodeRect(toPos.x,   toPos.y)
+        const from = getNodeRect(fromPos.xSlot, fromPos.y)
+        const to   = getNodeRect(toPos.xSlot,   toPos.y)
         const isActive = visitedIds.has(e.from) && visitedIds.has(e.to)
         const mx = (from.cx + to.cx) / 2
         const my = (from.cy + to.cy) / 2
@@ -97,7 +125,6 @@ export default function TreeGraph({
               strokeWidth={isActive ? 2 : 1.5}
               strokeDasharray={isActive ? 'none' : '4 3'}
             />
-            {/* Edge label */}
             <rect
               x={mx - 14} y={my - 9}
               width={28} height={18}
@@ -120,20 +147,24 @@ export default function TreeGraph({
       })}
 
       {/* Nodes */}
-      {Object.values(positions).map(({ x, y, node }) => {
-        const { cx, cy } = toSvg(x, y)
+      {Object.values(positions).map(({ xSlot, y, node }) => {
+        const { cx, cy } = toSvg(xSlot, y)
         const rx = cx - NODE_W / 2
         const ry = cy - NODE_H / 2
-        const style = nodeStyle(node, currentNodeId, visitedIds, answeredMap)
+        const style    = nodeStyle(node, currentNodeId, visitedIds, selectedNodeId)
         const isResult = !!node.result
-        const label = isResult
+        const label    = isResult
           ? node.result === 'not_applicable' ? 'N/A' : node.result.toUpperCase()
           : node.id
         const maxChars = Math.floor((NODE_W - 10) / 6.5)
         const dispLabel = label.length > maxChars ? label.slice(0, maxChars - 1) + '…' : label
 
         return (
-          <g key={node.id}>
+          <g
+            key={node.id}
+            onClick={onNodeClick ? () => onNodeClick(node) : undefined}
+            style={onNodeClick ? { cursor: 'pointer' } : undefined}
+          >
             {style.ring && (
               <rect
                 x={rx - 3} y={ry - 3}
@@ -143,6 +174,16 @@ export default function TreeGraph({
                 stroke="#93c5fd"
                 strokeWidth={2}
                 opacity={0.6}
+              />
+            )}
+            {style.selected && (
+              <rect
+                x={rx - 3} y={ry - 3}
+                width={NODE_W + 6} height={NODE_H + 6}
+                rx={9}
+                fill="none"
+                stroke="#f97316"
+                strokeWidth={2.5}
               />
             )}
             <rect
